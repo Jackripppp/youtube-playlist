@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Jack's Youtube Playlist player</title>
+  <title>YouTube Audio — Thumbnail Player</title>
   <style>
     :root{
       --bg: #0f0f0f;
@@ -103,24 +103,13 @@
 
   <script src="https://www.youtube.com/iframe_api"></script>
   <script>
-    // --- YouTube player & playlist logic (same as before) ---
     let ytPlayer=null,isPlayerReady=false,playlist=[],currentIndex=-1,isLoop=false,isShuffle=false;
-    const mainThumb=document.getElementById('mainThumb'),
-          trackTitle=document.getElementById('track-title'),
-          playBtn=document.getElementById('playBtn'),
-          prevBtn=document.getElementById('prevBtn'),
-          nextBtn=document.getElementById('nextBtn'),
-          volumeSlider=document.getElementById('volumeSlider'),
-          muteBtn=document.getElementById('muteBtn'),
-          loopBtn=document.getElementById('loopBtn'),
-          shuffleBtn=document.getElementById('shuffleBtn'),
-          addBtn=document.getElementById('addBtn'),
-          urlInput=document.getElementById('urlInput'),
-          playlistEl=document.getElementById('playlist'),
-          saveBtn=document.getElementById('saveBtn'),
-          loadBtn=document.getElementById('loadBtn'),
-          themeBtn=document.getElementById('themeBtn'),
-          themePicker=document.getElementById('themePicker');
+    const mainThumb=document.getElementById('mainThumb'),trackTitle=document.getElementById('track-title'),
+    playBtn=document.getElementById('playBtn'),prevBtn=document.getElementById('prevBtn'),nextBtn=document.getElementById('nextBtn'),
+    volumeSlider=document.getElementById('volumeSlider'),muteBtn=document.getElementById('muteBtn'),
+    loopBtn=document.getElementById('loopBtn'),shuffleBtn=document.getElementById('shuffleBtn'),
+    addBtn=document.getElementById('addBtn'),urlInput=document.getElementById('urlInput'),
+    playlistEl=document.getElementById('playlist'),saveBtn=document.getElementById('saveBtn'),loadBtn=document.getElementById('loadBtn');
 
     function onYouTubeIframeAPIReady(){
       ytPlayer=new YT.Player('hidden-player',{height:'0',width:'0',videoId:'',
@@ -128,32 +117,39 @@
         events:{onReady:e=>{isPlayerReady=true;ytPlayer.setVolume(parseInt(volumeSlider.value));},
           onStateChange:onYTStateChange}});
     }
-
     function onYTStateChange(e){
       if(e.data===YT.PlayerState.ENDED){handleTrackEnd();}
       else if(e.data===YT.PlayerState.PLAYING){playBtn.textContent='⏸';}
       else if(e.data===YT.PlayerState.PAUSED||e.data===YT.PlayerState.CUED){playBtn.textContent='▶';}
     }
-
     function handleTrackEnd(){
       if(isShuffle&&playlist.length>1){let n;do{n=Math.floor(Math.random()*playlist.length);}while(n===currentIndex);loadAndPlay(n);}
       else if(currentIndex<playlist.length-1){loadAndPlay(currentIndex+1);}
       else if(isLoop&&playlist.length>0){loadAndPlay(0);} else {playBtn.textContent='▶';}
     }
-
     function extractVideoID(url){
       const p=[/youtu\.be\/([A-Za-z0-9_-]{11})/,/[?&]v=([A-Za-z0-9_-]{11})/,/\/embed\/([A-Za-z0-9_-]{11})/,/\/v\/([A-Za-z0-9_-]{11})/];
       for(const r of p){const m=url.match(r);if(m)return m[1];}
       return /^[A-Za-z0-9_-]{11}$/.test(url)?url:null;
     }
 
+    // FIXED fetchMeta with fallback for offline mode
     async function fetchMeta(id){
-      try{
+      try {
         const r=await fetch(`https://noembed.com/embed?url=https://www.youtube.com/watch?v=${id}`);
         const j=await r.json();
-        return{title:j.title||id,author:j.author_name||'Unknown',thumb:j.thumbnail_url};
-      } catch(e){
-        return{title:id,author:'Unknown',thumb:`https://img.youtube.com/vi/${id}/hqdefault.jpg`};
+        return {
+          title: j.title || id,
+          author: j.author_name || 'Unknown',
+          thumb: j.thumbnail_url || `https://img.youtube.com/vi/${id}/hqdefault.jpg`
+        };
+      } catch(e) {
+        // fallback if fetch fails (offline)
+        return {
+          title: id,
+          author: 'Unknown',
+          thumb: `https://img.youtube.com/vi/${id}/hqdefault.jpg`
+        };
       }
     }
 
@@ -162,7 +158,12 @@
       playlist.forEach((t,i)=>{
         const d=document.createElement('div');
         d.className='track-item'+(i===currentIndex?' active':'');
-        d.innerHTML=`<img class="track-thumb" src="${t.thumb}"><div class="track-meta"><div class="track-title">${t.title}</div><div class="track-channel">${t.author}</div></div>`;
+
+        d.innerHTML=`<img class="track-thumb" src="${t.thumb}">
+          <div class="track-meta">
+            <div class="track-title">${t.title}</div>
+            <div class="track-channel">${t.author}</div>
+          </div>`;
         d.onclick=()=>loadAndPlay(i);
         playlistEl.appendChild(d);
       });
@@ -170,14 +171,18 @@
 
     async function addUrl(url){
       const id=extractVideoID(url);if(!id)return alert('Invalid link');
-      const meta=await fetchMeta(id);playlist.push({id,...meta});
+      const meta=await fetchMeta(id);
+      playlist.push({id,...meta});
       if(currentIndex===-1)loadAndPlay(0);
       renderPlaylist();
     }
 
     function loadAndPlay(i){
       if(i<0||i>=playlist.length)return;currentIndex=i;
-      const t=playlist[i];mainThumb.src=t.thumb;trackTitle.textContent=t.title;renderPlaylist();
+      const t=playlist[i];
+      mainThumb.src=t.thumb;
+      trackTitle.textContent=t.title;
+      renderPlaylist();
       if(isPlayerReady){ytPlayer.loadVideoById(t.id);ytPlayer.playVideo();}
     }
 
@@ -190,11 +195,15 @@
     muteBtn.onclick=()=>{if(!isPlayerReady)return;if(ytPlayer.isMuted()){ytPlayer.unMute();muteBtn.textContent='🔊';}else{ytPlayer.mute();muteBtn.textContent='🔇';}}
     loopBtn.onclick=()=>{isLoop=!isLoop;loopBtn.classList.toggle('active',isLoop);}
     shuffleBtn.onclick=()=>{isShuffle=!isShuffle;shuffleBtn.classList.toggle('active',isShuffle);}
+
+    // SAVE playlist as txt
     saveBtn.onclick=()=>{
       const links=playlist.map(v=>`https://www.youtube.com/watch?v=${v.id}`).join('\n');
       const blob=new Blob([links],{type:'text/plain'});
       const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='playlist.txt';a.click();
     }
+
+    // LOAD playlist from txt
     loadBtn.onclick=()=>{
       const inp=document.createElement('input');inp.type='file';inp.accept='.txt';
       inp.onchange=e=>{
@@ -207,44 +216,6 @@
           if(playlist.length)loadAndPlay(0);
         };reader.readAsText(f);
       };inp.click();
-    }
-
-    // --- THEME CUSTOMIZER ---
-    themeBtn.onclick = () => themePicker.click();
-
-    themePicker.oninput = (e) => {
-      const color = e.target.value;
-      
-      // Update panel, sidebar, and page background
-      document.documentElement.style.setProperty('--panel', color);
-      document.documentElement.style.setProperty('--bg', shadeColor(color, -15)); // slightly darker for contrast
-
-      // Auto-adjust text color for readability
-      const rgb = hexToRgb(color);
-      const brightness = (rgb.r*299 + rgb.g*587 + rgb.b*114) / 1000;
-      const textColor = brightness < 128 ? '#fff' : '#000';
-      document.documentElement.style.setProperty('--text', textColor);
-      
-      // Adjust muted button color
-      const mutedColor = brightness < 128 ? '#555' : '#aaa';
-      document.documentElement.style.setProperty('--muted', mutedColor);
-      
-      // Adjust active track color
-      const activeColor = brightness < 128 ? '#2b5f9d' : '#0a68d0';
-      document.documentElement.style.setProperty('--active', activeColor);
-    };
-
-    function hexToRgb(hex) {
-      const bigint = parseInt(hex.slice(1), 16);
-      return { r: (bigint >> 16) & 255, g: (bigint >> 8) & 255, b: bigint & 255 };
-    }
-
-    function shadeColor(color, percent) {
-      const rgb = hexToRgb(color);
-      const r = Math.min(Math.max(0, rgb.r + (rgb.r * percent / 100)), 255);
-      const g = Math.min(Math.max(0, rgb.g + (rgb.g * percent / 100)), 255);
-      const b = Math.min(Math.max(0, rgb.b + (rgb.b * percent / 100)), 255);
-      return `rgb(${r},${g},${b})`;
     }
   </script>
 </body>
